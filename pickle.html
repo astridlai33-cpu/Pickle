@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover" />
+  <title>匹克球計分板・精簡模式</title>
+
+  <!-- iOS PWA 最佳化 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="匹克球計分板">
+  <style>
+    :root{
+      --bg:#0f1220; --card:#171a2b; --muted:#8a95b3; --fg:#eaf0ff;
+      --accA:#46a6ff; --accB:#ff7a59; --ok:#32d296; --warn:#ffd166;
+      --line:#1f2440; --chip:#232743; --chip2:#1b1f38;
+      --btn:#232743; --btnh:#2b3157;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      background:radial-gradient(1200px 700px at 70% -10%,#1b2140 0%,#0f1220 55%),
+                 radial-gradient(900px 600px at -10% 110%,#1a2340 0%,#0f1220 60%);
+      color:var(--fg);
+      font-family: ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang TC","Noto Sans TC",Arial;
+    }
+    .app{max-width:1100px;margin:0 auto;padding:10px 12px 28px;display:grid;gap:12px}
+    header{display:flex;gap:10px;align-items:center;justify-content:space-between}
+    .title{font-weight:900;letter-spacing:.2px;font-size:16px}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .btn{
+      background:var(--btn); border:1px solid var(--line); padding:10px 12px; border-radius:12px;
+      color:var(--fg); font-size:14px; cursor:pointer; user-select:none; transition:.15s;
+    }
+    .btn:hover{background:var(--btnh)}
+    .btn.ok{background:linear-gradient(180deg,#2db27f,#259a6e); border-color:transparent}
+    .btn.warn{background:linear-gradient(180deg,#e6b83d,#d69a25); border-color:transparent;color:#0f1220}
+    .btn.ghost{background:transparent;border:1px dashed var(--line)}
+    .btn.small{padding:7px 9px;font-size:13px;border-radius:10px}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,.02),rgba(255,255,255,.00));border:1px solid var(--line);border-radius:14px;padding:10px}
+    .chip{background:var(--chip); border:1px solid var(--line); padding:6px 8px; border-radius:10px; font-size:12px; color:#d5dcff}
+    .muted{color:var(--muted)}
+    .scoreboard{
+      display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:6px 0;
+    }
+    .score{
+      font-size:120px; /* 超大比分 */
+      font-weight:900; line-height:1; letter-spacing:-1px;
+      background:linear-gradient(180deg,#f7f8ff,#bfc8ff);
+      -webkit-background-clip:text;background-clip:text;color:transparent;
+      text-shadow:0 10px 28px rgba(80,110,255,.15);
+      text-align:center
+    }
+    .vs{color:var(--muted);font-weight:900}
+    .callout{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+    .live{display:inline-flex;align-items:center;gap:5px}
+    .live .blink{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(50,210,150,.8);animation:pulse 1.6s infinite}
+    @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(50,210,150,.8)} 70%{box-shadow:0 0 0 8px rgba(50,210,150,0)} 100%{box-shadow:0 0 0 0 rgba(50,210,150,0)}}
+    .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .subcontrols{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+    .hidden{display:none !important}
+    details.settings summary{
+      list-style:none; cursor:pointer; user-select:none;
+      display:inline-flex; align-items:center; gap:6px;
+    }
+    details.settings summary::-webkit-details-marker{display:none}
+    .footer{opacity:.65;font-size:11px;text-align:center;margin-top:6px}
+    @media (max-width:800px){ .score{font-size:132px} }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="row">
+        <div class="title">🏓 匹克球計分板・精簡模式</div>
+      </div>
+      <div class="row">
+        <button id="togglePanels" class="btn small ghost" title="展開/收合設定與紀錄">⚙️ 展開</button>
+        <button id="fullscreen" class="btn small ghost" title="全螢幕/退出">⛶</button>
+      </div>
+    </header>
+
+    <!-- 超大比分區 -->
+    <section class="card" style="padding:14px">
+      <div class="scoreboard">
+        <div class="score" id="scoreA">0</div>
+        <div class="vs">—</div>
+        <div class="score" id="scoreB">0</div>
+      </div>
+      <div class="callout" style="margin-top:6px">
+        <span class="chip live"><span class="blink"></span> 即時</span>
+        <span class="chip">口令：<b id="call">0-0-2</b></span>
+        <span class="chip">目前發球：<b id="servingLabel">A 隊・#2</b></span>
+        <span class="chip" id="courtSide">發球站位：右邊（偶數）</span>
+      </div>
+      <div class="controls" style="margin-top:10px">
+        <button id="rallyA" class="btn ok" style="border-left:4px solid var(--accA)">A 贏得這球</button>
+        <button id="rallyB" class="btn warn" style="border-left:4px solid var(--accB)">B 贏得這球</button>
+      </div>
+      <div class="subcontrols" style="margin-top:8px">
+        <button id="undo" class="btn small">↶ 復原</button>
+        <button id="redo" class="btn small">↷ 重做</button>
+        <button id="nextGame" class="btn small">下一局</button>
+        <button id="resetGame" class="btn small ghost">重設本局</button>
+        <button id="resetMatch" class="btn small ghost">重設整場</button>
+        <button id="exportCSV" class="btn small">匯出逐球 CSV</button>
+      </div>
+    </section>
+
+    <!-- 進階面板（預設收合） -->
+    <section id="panels" class="hidden">
+      <section class="card" style="margin-top:6px">
+        <div class="row" style="justify-content:center">
+          <span class="chip">對戰型態：
+            <button class="btn small" id="mode-doubles">雙打</button>
+            <button class="btn small" id="mode-singles">單打</button>
+          </span>
+          <span class="chip">計分制：
+            <button class="btn small" id="score-sideout">Side-Out</button>
+            <button class="btn small" id="score-rally">拉力制</button>
+          </span>
+          <span class="chip">目標分：
+            <select id="target">
+              <option value="11">11</option><option value="15">15</option><option value="21">21</option>
+            </select>
+          </span>
+          <span class="chip">領先：
+            <select id="winby"><option value="2">2</option><option value="1">1</option></select>
+          </span>
+          <span class="chip">局數：
+            <select id="bestof"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select>
+          </span>
+          <span class="chip">開局先發：
+            <button class="btn small" id="first-A">A</button>
+            <button class="btn small" id="first-B">B</button>
+          </span>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:6px">
+        <div class="row" style="justify-content:center;gap:12px">
+          <span class="chip">A 隊：<input id="nameA" type="text" value="A 隊" style="width:10em;background:var(--chip2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 8px;font-size:13px"></span>
+          <span class="chip">B 隊：<input id="nameB" type="text" value="B 隊" style="width:10em;background:var(--chip2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 8px;font-size:13px"></span>
+        </div>
+        <div class="row" id="playersWrap" style="justify-content:center;gap:12px;margin-top:6px">
+          <span class="chip">A1：<input id="A1" type="text" value="A1（#1）" style="width:10em;background:var(--chip2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 8px;font-size:13px"></span>
+          <span class="chip">A2：<input id="A2" type="text" value="A2（#2）" style="width:10em;background:var(--chip2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 8px;font-size:13px"></span>
+          <span class="chip">B1：<input id="B1" type="text" value="B1（#1）" style="width:10em;background:var(--chip2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 8px;font-size:13px"></span>
+          <span class="chip">B2：<input id="B2" type="text" value="B2（#2）" style="width:10em;background:var(--chip2);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:6px 8px;font-size:13px"></span>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:6px">
+        <div class="row" style="justify-content:center"><span class="chip">逐球紀錄</span></div>
+        <div id="log" style="max-height:220px;overflow:auto;border-radius:10px;background:var(--chip2);border:1px solid var(--line);padding:6px;margin-top:6px"></div>
+      </section>
+
+      <section class="card" style="margin-top:6px">
+        <div class="row" style="justify-content:center"><span class="chip">賽事進度</span></div>
+        <div id="series" style="display:grid;gap:8px;margin-top:6px"></div>
+      </section>
+    </section>
+
+    <div class="footer">© 2025 PickleScore — 精簡模式（預設只顯示比分與按鈕）。</div>
+  </div>
+
+  <script>
+  ;(()=>{
+    const $ = s=>document.querySelector(s);
+    const el = {
+      nameA: $("#nameA"), nameB: $("#nameB"),
+      A1: $("#A1"), A2: $("#A2"), B1: $("#B1"), B2: $("#B2"),
+      scoreA: $("#scoreA"), scoreB: $("#scoreB"),
+      rallyA: $("#rallyA"), rallyB: $("#rallyB"),
+      undo: $("#undo"), redo: $("#redo"),
+      resetGame: $("#resetGame"), resetMatch: $("#resetMatch"),
+      nextGame: $("#nextGame"), exportCSV: $("#exportCSV"),
+      call: $("#call"), servingLabel: $("#servingLabel"), courtSide: $("#courtSide"),
+      series: $("#series"), log: $("#log"),
+      target: $("#target"), winby: $("#winby"), bestof: $("#bestof"),
+      modeDoubles: $("#mode-doubles"), modeSingles: $("#mode-singles"),
+      scoreSideout: $("#score-sideout"), scoreRally: $("#score-rally"),
+      firstA: $("#first-A"), firstB: $("#first-B"),
+      fullscreen: $("#fullscreen"), togglePanels: $("#togglePanels"),
+      panels: $("#panels"), playersWrap: $("#playersWrap")
+    };
+
+    // 狀態
+    const state = {
+      config: { doubles:true, mode:'sideout', target:11, winBy:2, bestOf:3, firstServerSide:'A' },
+      teams: { A:{ name:'A 隊', players:['A1（#1）','A2（#2）'] },
+               B:{ name:'B 隊', players:['B1（#1）','B2（#2）'] } },
+      match: { games:[], current:null }
+    };
+
+    function newGame(init=false){
+      const g = {
+        points:{A:0,B:0},
+        servingSide: state.config.firstServerSide,
+        serverNumber: state.config.doubles?2:1,
+        startingReduceActive: (state.config.mode==='sideout' && state.config.doubles),
+        serverIndexBySide:{A:0,B:0},
+        history:[], cursor:-1, log:[],
+        gameOver:false, winner:null
+      };
+      if (!init) state.match.games.push({points:{A:0,B:0}, winner:null, log:[]});
+      state.match.current = g; draw();
+      logLine(`🔔 開局：${teamLabel(g.servingSide)} 發球（${callText()}）`);
+      snapshot();
+    }
+    const other = s=> s==='A'?'B':'A';
+    const teamLabel = s=> s==='A'? state.teams.A.name : state.teams.B.name;
+
+    function serverName(){
+      if(!state.config.doubles) return teamLabel(state.match.current.servingSide);
+      const side = state.match.current.servingSide;
+      const idx = state.match.current.serverIndexBySide[side];
+      const name = state.teams[side].players[idx] || (side+ (idx? '2':'1'));
+      return `${teamLabel(side)}・${name}（#${idx+1}）`;
+    }
+    function parityLabel(){
+      const g = state.match.current; const pts = g.points[g.servingSide];
+      return (pts%2===0) ? '右邊（偶數）' : '左邊（奇數）';
+    }
+    function callText(){
+      const g = state.match.current, s=g.servingSide, r=other(s);
+      if(state.config.mode==='rally' || !state.config.doubles) return `${g.points[s]}-${g.points[r]}`;
+      return `${g.points[s]}-${g.points[r]}-${g.serverNumber}`;
+    }
+
+    function draw(){
+      const g = state.match.current;
+      el.scoreA.textContent = g.points.A; el.scoreB.textContent = g.points.B;
+      el.call.textContent = callText();
+      el.servingLabel.textContent = state.config.mode==='rally' && !state.config.doubles ? `${teamLabel(g.servingSide)}` : serverName();
+      el.courtSide.textContent = `發球站位：${parityLabel()}`;
+
+      const disabled = g.gameOver;
+      el.rallyA.disabled = disabled; el.rallyB.disabled = disabled;
+      el.nextGame.disabled = !g.gameOver;
+
+      // header inputs（展開後才會有）
+      if(el.nameA) el.nameA.value = state.teams.A.name;
+      if(el.nameB) el.nameB.value = state.teams.B.name;
+      if(el.A1) el.A1.value = state.teams.A.players[0]||'';
+      if(el.A2) el.A2.value = state.teams.A.players[1]||'';
+      if(el.B1) el.B1.value = state.teams.B.players[0]||'';
+      if(el.B2) el.B2.value = state.teams.B.players[1]||'';
+
+      renderSeries(); renderLog(); saveLocal();
+      // 單打時隱藏 #2 欄位
+      if(el.playersWrap){
+        el.playersWrap.querySelectorAll('#A2,#B2').forEach(x=>{
+          x.parentElement.style.display = state.config.doubles? 'inline-flex':'none';
+        });
+      }
+    }
+
+    function renderSeries(){
+      if(!el.series) return;
+      const needed = Math.ceil(state.config.bestOf/2);
+      const aWins = state.match.games.filter(g=>g.winner==='A').length;
+      const bWins = state.match.games.filter(g=>g.winner==='B').length;
+      el.series.innerHTML = '';
+      state.match.games.forEach((g,i)=>{
+        const div=document.createElement('div');
+        div.className='card ' + (g.winner? 'winner':'');
+        div.innerHTML = `<div class="row"><span class="chip">第 ${i+1} 局</span>
+          ${g.winner? `<span class="chip">勝：${g.winner==='A'?state.teams.A.name:state.teams.B.name}</span>`:''}</div>
+          <div class="row" style="gap:8px;margin-top:6px">
+            <span class="chip">A：<b>${g.points?.A??0}</b></span>
+            <span class="chip">B：<b>${g.points?.B??0}</b></span></div>`;
+        el.series.appendChild(div);
+      });
+      if(aWins===needed || bWins===needed){
+        const champ=aWins>bWins?'A':'B';
+        const banner=document.createElement('div');
+        banner.className='row'; banner.style.marginTop='6px';
+        banner.innerHTML=`<span class="chip" style="background:rgba(50,210,150,.12);border:1px solid #2c9b77">🏆 系列賽結束：${teamLabel(champ)} 奪勝（${aWins}:${bWins}）</span>`;
+        el.series.appendChild(banner);
+      }
+    }
+    function renderLog(){
+      if(!el.log) return;
+      el.log.innerHTML = (state.match.current.log||[]).map(x=>`<p style="margin:6px 0;font-size:12px;color:#cfd6ff">${x}</p>`).join('');
+      el.log.scrollTop = el.log.scrollHeight;
+    }
+    function logLine(t){
+      const ts = new Date().toLocaleTimeString([], {hour12:false});
+      state.match.current.log.push(`[${ts}] ${t}`);
+      renderLog();
+    }
+
+    // 計分邏輯
+    function rallyWon(side){
+      const g = state.match.current; if(g.gameOver) return;
+      const serving = g.servingSide, receiving = other(serving), mode = state.config.mode;
+      pushHistory();
+      if(mode==='rally'){
+        g.points[side]++; g.servingSide = side; g.serverNumber = 1; g.serverIndexBySide[side]=0;
+        logLine(`🔹 ${teamLabel(side)} 贏球（拉力制）→ 口令 ${callText()}`);
+      }else{
+        if(side===serving){
+          g.points[serving]++; logLine(`✅ 發球方 ${teamLabel(serving)} 得分 → 口令 ${callText()}`);
+        }else{
+          if(!state.config.doubles){ sideOut(); }
+          else{
+            if(g.startingReduceActive && serving===state.config.firstServerSide){
+              g.startingReduceActive=false; sideOut();
+            }else if(g.serverNumber===1){
+              g.serverNumber=2; g.serverIndexBySide[serving]=1;
+              logLine(`↩️ 接發方贏球：輪到 ${teamLabel(serving)} 的 #2 發球員`);
+            }else{ sideOut(); }
+          }
+        }
+      }
+      checkGameOver(); draw();
+      function sideOut(){
+        g.servingSide = receiving; g.serverNumber=1; g.serverIndexBySide[g.servingSide]=0;
+        logLine(`🔁 Side-Out：由 ${teamLabel(receiving)} 發球（${callText()}）`);
+      }
+    }
+    function checkGameOver(){
+      const g=state.match.current, t=state.config.target, w=state.config.winBy;
+      const leadA=g.points.A-g.points.B, leadB=g.points.B-g.points.A;
+      const aWin=g.points.A>=t && leadA>=w, bWin=g.points.B>=t && leadB>=w;
+      if(aWin||bWin){
+        g.gameOver=true; g.winner=aWin?'A':'B';
+        logLine(`🏁 本局：${teamLabel(g.winner)} 以 ${g.points.A}-${g.points.B} 取勝`);
+        const idx=state.match.games.length-1;
+        if(idx>=0){ state.match.games[idx]={points:{A:g.points.A,B:g.points.B}, winner:g.winner, log:[...g.log]}; }
+      }
+    }
+
+    // Undo/Redo
+    function snapshot(){
+      const g=state.match.current, snap=JSON.stringify(g);
+      g.history=g.history.slice(0,g.cursor+1); g.history.push(snap); g.cursor=g.history.length-1;
+      el.undo.disabled=(g.cursor<=0); el.redo.disabled=(g.cursor>=g.history.length-1);
+    }
+    function pushHistory(){ snapshot(); }
+    function undo(){ const g=state.match.current; if(g.cursor<=0) return;
+      g.cursor--; Object.assign(g, JSON.parse(g.history[g.cursor])); draw();
+      el.undo.disabled=(g.cursor<=0); el.redo.disabled=(g.cursor>=g.history.length-1);
+    }
+    function redo(){ const g=state.match.current; if(g.cursor>=g.history.length-1) return;
+      g.cursor++; Object.assign(g, JSON.parse(g.history[g.cursor])); draw();
+      el.undo.disabled=(g.cursor<=0); el.redo.disabled=(g.cursor>=g.history.length-1);
+    }
+
+    // 儲存/載入
+    const STORAGE_KEY='pickleScore.v3.slim';
+    function saveLocal(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch{} }
+    function loadLocal(){
+      try{
+        const data=localStorage.getItem(STORAGE_KEY); if(!data){ initDefaults(); return; }
+        const obj=JSON.parse(data);
+        Object.assign(state.config, obj.config||{});
+        Object.assign(state.teams.A, obj.teams?.A||{});
+        Object.assign(state.teams.B, obj.teams?.B||{});
+        state.match.games=obj.match?.games||[]; state.match.current=obj.match?.current||null;
+        if(!state.match.current) newGame(true); else { snapshot(); draw(); }
+      }catch{ initDefaults(); }
+    }
+    function initDefaults(){
+      state.teams.A={name:'A 隊', players:['A1（#1）','A2（#2）']};
+      state.teams.B={name:'B 隊', players:['B1（#1）','B2（#2）']};
+      state.config={doubles:true, mode:'sideout', target:11, winBy:2, bestOf:3, firstServerSide:'A'};
+      state.match.games=[]; newGame(true);
+    }
+
+    // 匯出 CSV
+    function exportCSV(){
+      const rows=[['局次','時間','事件']];
+      state.match.games.forEach((g,i)=>{ (g.log||[]).forEach(line=>rows.push([`${i+1}`, line.slice(1,6), line])); });
+      state.match.current.log.forEach(line=>rows.push([`${state.match.games.length+1}`, line.slice(1,6), line]));
+      const csv = rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+      const a=document.createElement('a'); a.href=url; a.download='pickle-score-log.csv'; a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1500);
+    }
+
+    // iOS 友善：防休眠（盡力）
+    let wakeLock; async function lockScreen(){ try{ wakeLock=await navigator.wakeLock?.request('screen'); }catch(e){} }
+    document.addEventListener('visibilitychange', ()=>{ if(wakeLock && document.visibilityState==='visible') lockScreen(); });
+
+    // 事件
+    el.rallyA.onclick = ()=>{ rallyWon('A'); snapshot(); };
+    el.rallyB.onclick = ()=>{ rallyWon('B'); snapshot(); };
+    el.undo.onclick = ()=>undo(); el.redo.onclick = ()=>redo();
+    el.resetGame.onclick = ()=>{ if(confirm('確定要重設本局？')) newGame(); };
+    el.resetMatch.onclick = ()=>{ if(confirm('確定要重設整場？')){ state.match.games=[]; newGame(true);} };
+    el.nextGame.onclick = ()=>{
+      const g=state.match.current; if(!g.gameOver){ alert('本局尚未結束'); return; }
+      state.config.firstServerSide = other(g.winner);
+      state.match.games[state.match.games.length-1]={points:{A:g.points.A,B:g.points.B}, winner:g.winner, log:[...g.log]};
+      newGame(); draw();
+    };
+    el.exportCSV.onclick = ()=>exportCSV();
+
+    // 設定與隊名（展開後可用）
+    if(el.nameA) el.nameA.oninput = ()=>{ state.teams.A.name = el.nameA.value.trim()||'A 隊'; draw(); };
+    if(el.nameB) el.nameB.oninput = ()=>{ state.teams.B.name = el.nameB.value.trim()||'B 隊'; draw(); };
+    ['A1','A2','B1','B2'].forEach(id=>{
+      const input = document.getElementById(id);
+      if(input) input.oninput = ()=>{
+        state.teams.A.players=[document.getElementById('A1').value, document.getElementById('A2').value];
+        state.teams.B.players=[document.getElementById('B1').value, document.getElementById('B2').value];
+        draw();
+      };
+    });
+    if(el.modeDoubles) el.modeDoubles.onclick = ()=>{ state.config.doubles=true; draw(); };
+    if(el.modeSingles) el.modeSingles.onclick = ()=>{ state.config.doubles=false; draw(); };
+    if(el.scoreSideout) el.scoreSideout.onclick = ()=>{ state.config.mode='sideout'; draw(); };
+    if(el.scoreRally) el.scoreRally.onclick = ()=>{ state.config.mode='rally'; draw(); };
+    if(el.firstA) el.firstA.onclick = ()=>{ state.config.firstServerSide='A'; draw(); };
+    if(el.firstB) el.firstB.onclick = ()=>{ state.config.firstServerSide='B'; draw(); };
+    if(el.target) el.target.onchange = ()=>{ state.config.target=parseInt(el.target.value,10); draw(); };
+    if(el.winby) el.winby.onchange = ()=>{ state.config.winBy=parseInt(el.winby.value,10); draw(); };
+    if(el.bestof) el.bestof.onchange = ()=>{ state.config.bestOf=parseInt(el.bestof.value,10); draw(); };
+
+    // 額外：全螢幕與展開/收合
+    el.fullscreen.onclick = ()=>{ if(!document.fullscreenElement){ document.documentElement.requestFullscreen?.(); } else{ document.exitFullscreen?.(); } };
+    let opened=false;
+    el.togglePanels.onclick = ()=>{
+      opened = !opened;
+      el.panels.classList.toggle('hidden', !opened);
+      el.togglePanels.textContent = opened ? '⚙️ 收合' : '⚙️ 展開';
+    };
+
+    // 啟動
+    loadLocal(); if(!state.match.current) newGame(true); draw();
+    el.rallyA.addEventListener('click', lockScreen, {once:true});
+    el.rallyB.addEventListener('click', lockScreen, {once:true});
+  })();
+  </script>
+</body>
+</html>
